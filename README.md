@@ -28,3 +28,6 @@ Open `index.html` in a browser. Keep the device keyboard set to English (US); th
 
 ## Notes
 Saved notes stay in your browser's storage on that device. They are not uploaded to GitHub or synced. Download anything important.
+
+## Install as an app
+Upload all files to the repository root, open the GitHub Pages link in Chrome, then choose Install app (or Add to Home screen) from the Chrome menu.
