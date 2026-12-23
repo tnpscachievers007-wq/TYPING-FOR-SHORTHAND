@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tamil and English typing</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:system-ui,"Noto Sans Tamil",sans-serif;background:#eef1f8;color:#17204a}
+#home{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center}
+h1{margin:0;font-size:clamp(1.6rem,5vw,2.4rem)}
+.choices{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;width:100%}
+.big{width:min(260px,100%);padding:28px 16px;border:2px solid #2b3a8f;border-radius:16px;background:#fff;color:#2b3a8f;font:600 1.15rem inherit;cursor:pointer}
+.big b{display:block;font-size:3rem;margin-bottom:8px}
+.big.ta{background:#2b3a8f;color:#fff}
+p{max-width:34rem;line-height:1.6;margin:0}
+#editor{display:none;position:fixed;inset:0;background:#fff;color:#111;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;padding:8px;transition:opacity .3s}
+#editor.typing #bar{opacity:.2}
+#bar:hover{opacity:1!important}
+button{touch-action:manipulation}
+#bar button,dialog button{border:1px solid #cbd1e6;background:#fff;color:#17204a;border-radius:8px;padding:7px 12px;font:500 .9rem system-ui,sans-serif;cursor:pointer}
+#bar .on,dialog .on{background:#2b3a8f;color:#fff;border-color:#2b3a8f}
+#pad{flex:1;width:100%;border:0;outline:0;resize:none;padding:2vh 5vw;line-height:1.6;font-family:"Noto Sans Tamil","Nirmala UI","Tamil Sangam MN",system-ui,sans-serif;background:#fff;color:#111}
+dialog{border:0;border-radius:14px;padding:20px;width:min(380px,92vw);box-shadow:0 10px 50px #0005}
+dialog::backdrop{background:#0006}
+dialog input{width:100%;font-size:1.1rem;padding:10px;margin:10px 0;border:1px solid #cbd1e6;border-radius:8px}
+dialog div{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#17204a;color:#fff;padding:8px 16px;border-radius:20px;display:none;z-index:9}
+#home{justify-content:flex-start}
+#folders{display:flex;flex-wrap:wrap;gap:16px;width:min(700px,100%);text-align:left;align-items:flex-start}
+.folder{flex:1 1 280px;background:#fff;border-radius:12px;padding:12px}
+.folder h2{margin:0 0 8px;font-size:1.05rem}
+.row{display:flex;gap:4px;padding:6px 0;border-top:1px solid #e3e7f3}
+.row button{border:0;background:none;color:#2b3a8f;cursor:pointer;padding:6px;font:inherit;font-size:.9rem}
+.row .open{flex:1;text-align:left;color:#17204a;overflow-wrap:anywhere;font-size:1rem}
+dialog select{width:100%;font-size:1rem;padding:8px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<main id="home">
+  <h1>Start typing</h1>
+  <div class="choices">
+    <button class="big" data-lang="en"><b>A</b>Start English typing</button>
+    <button class="big ta" data-lang="ta"><b>அ</b>Start Tamil typing</button>
+  </div>
+  <div id="folders"></div>
+  <p>Tamil uses the Tamil99 layout: <b>h s</b> → கி, <b>h f</b> → க், <b>h h</b> → க்க, <b>b h</b> → ங்க.</p>
+  <p>Vowels are on the left side of the keyboard, consonants on the right.</p>
+  <p>Ctrl+Space switches language. Esc saves and exits.</p>
+</main>
+
+<section id="editor">
+  <div id="bar">
+    <button id="lang"></button>
+    <button id="minus" aria-label="Smaller text">A−</button>
+    <button id="plus" aria-label="Bigger text">A+</button>
+    <button id="kb">Screen keyboard: off</button>
+    <button id="copy">Copy all</button>
+    <button id="clear">Clear</button>
+    <button id="done" class="on">Save and exit</button>
+  </div>
+  <textarea id="pad" inputmode="none" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Writing area"></textarea>
+</section>
+
+<dialog id="save">
+  <label for="name">Save file as</label>
+  <input id="name" autocomplete="off">
+  <label for="folder">Folder</label>
+  <select id="folder"><option value="en">English</option><option value="ta">Tamil</option></select>
+  <div>
+    <button id="back">Keep typing</button>
+    <button id="discard">Exit without saving</button>
+    <button id="ok" class="on">Save</button>
+  </div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id), pad=$('pad'), editor=$('editor'), dlg=$('save');
+let lang='en', size=32, prev=null, soft=false;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+pad.value=store.get('draft')||''; size=+store.get('size')||32;
+
+/* Tamil99 layout */
+const V={q:['ஆ','ா'],w:['ஈ','ீ'],e:['ஊ','ூ'],r:['ஐ','ை'],t:['ஏ','ே'],a:['அ',''],s:['இ','ி'],d:['உ','ு'],g:['எ','ெ'],z:['ஔ','ௌ'],x:['ஓ','ோ'],c:['ஒ','ொ']};
+const C={h:'க',b:'ங','[':'ச',']':'ஞ',o:'ட',p:'ண',l:'த',';':'ந',j:'ப',k:'ம',"'":'ய',m:'ர',n:'ல',v:'வ','/':'ழ',y:'ள',u:'ற',i:'ன',Q:'ஸ',W:'ஷ',E:'ஜ',R:'ஹ',T:'க்ஷ'};
+const PAIR={b:'h',']':'[',p:'o',';':'l',k:'j',i:'u'};
+const OTHER={f:'்',F:'ஃ',Y:'ஸ்ரீ'};
+function step(k,p){
+  if(C[k]){
+    if(p&&p.free&&(p.k===k||PAIR[p.k]===k))return{t:'்'+C[k],p:{k,free:false}};
+    return{t:C[k],p:{k,free:true}};
+  }
+  if(V[k])return{t:V[k][p?1:0],p:null};
+  return{t:OTHER[k],p:null};
+}
+const CODES={BracketLeft:'[',BracketRight:']',Semicolon:';',Quote:"'",Slash:'/'};
+function tamilKey(e){
+  let k=/^Key[A-Z]$/.test(e.code)?e.code[3].toLowerCase():CODES[e.code]||(e.code?'':e.key);
+  if(e.shiftKey&&e.code)k=/^[qwertyf]$/.test(k)?k.toUpperCase():'';
+  return C[k]||V[k]||OTHER[k]?k:'';
+}
+function convert(w){let p=null,out='';for(const k of w){if(!(C[k]||V[k]||OTHER[k])){out+=k;p=null;continue}const r=step(k,p);out+=r.t;p=r.p}return out}
+function changed(){store.set('draft',pad.value);editor.classList.add('typing');if(pad.selectionStart>=pad.value.length)pad.scrollTop=pad.scrollHeight}
+
+pad.addEventListener('keydown',e=>{
+  if(['Shift','CapsLock'].includes(e.key))return;
+  const k=lang==='ta'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing?tamilKey(e):'';
+  if(!k){prev=null;return}
+  e.preventDefault();
+  const here=prev&&pad.selectionStart===pad.selectionEnd&&pad.selectionStart===prev.pos;
+  const r=step(k,here?prev:null);
+  pad.setRangeText(r.t,pad.selectionStart,pad.selectionEnd,'end');
+  prev=r.p&&{...r.p,pos:pad.selectionStart};
+  changed();
+});
+/* on-screen keyboard: convert each word at space or punctuation */
+pad.addEventListener('input',e=>{
+  if(/[a-z]/i.test(e.data||''))soft=true;
+  const at=pad.selectionStart;
+  if(lang==='ta'&&soft&&/[\s.,!?]/.test(pad.value[at-1]||'')){
+    const m=pad.value.slice(0,at-1).match(/[a-z\[\];'\/]+$/i);
+    if(m){pad.setRangeText(convert(m[0]),at-1-m[0].length,at-1,'preserve');soft=false}
+  }
+  changed();
+});
+pad.addEventListener('pointerdown',()=>{prev=null;editor.classList.remove('typing')});
+editor.addEventListener('mousemove',()=>editor.classList.remove('typing'));
+
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.timer);t.timer=setTimeout(()=>t.style.display='none',2000)}
+function setLang(l){lang=l;prev=null;soft=false;$('lang').textContent=l==='ta'?'தமிழ் (switch to English)':'English (switch to Tamil)'}
+function zoom(d){size=Math.min(160,Math.max(14,size+d));pad.style.fontSize=size+'px';store.set('size',size)}
+
+async function start(l){
+  setLang(l);zoom(0);editor.style.display='flex';$('home').style.display='none';
+  pad.focus();pad.setSelectionRange(pad.value.length,pad.value.length);
+  try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}
+  catch(e){if(innerHeight>innerWidth)toast('Turn your phone sideways')}
+}
+function leave(){
+  setTimeout(show);
+  if(dlg.open)dlg.close();
+  editor.style.display='none';$('home').style.display='flex';
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+function askSave(){
+  if(editor.style.display!=='flex'||dlg.open)return;
+  if(!pad.value.trim())return leave();
+  const old=files().find(f=>f.id===cur);
+  $('name').value=old?old.name:'My note '+new Date().toLocaleDateString('en-CA');
+  $('folder').value=old?old.folder:home;
+  dlg.showModal();$('name').select();
+}
+/* saved files, in two folders */
+let cur=null, home='en';
+try{const m=JSON.parse(store.get('meta'));if(m){cur=m.cur;home=m.home}}catch(e){}
+const files=()=>{try{return JSON.parse(store.get('files'))||[]}catch(e){return[]}};
+function write(list){try{localStorage.setItem('files',JSON.stringify(list));return true}catch(e){return false}}
+function put(id,name,folder,text){
+  const list=files().filter(f=>f.id!==id);
+  let n=name,i=2;while(list.some(f=>f.folder===folder&&f.name===n))n=name+' ('+i+++')';
+  list.unshift({id:id||Date.now(),name:n,folder,text});
+  return write(list)&&n;
+}
+function reset(){pad.value='';prev=null;cur=null;store.set('draft','');store.set('meta','null')}
+function download(name,text){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'}));
+  a.download=name+'.txt';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+function openFile(f){
+  if(pad.value.trim()&&cur!==f.id){
+    if(!put(cur,'Recovered '+Date.now(),home,pad.value))return toast('Storage is full');
+  }
+  if(cur!==f.id){pad.value=f.text;cur=f.id}
+  home=f.folder;store.set('draft',pad.value);store.set('meta',JSON.stringify({cur,home}));
+  start(f.folder);
+}
+function show(){
+  $('folders').replaceChildren(...['en','ta'].map(k=>{
+    const box=document.createElement('div');box.className='folder';
+    const list=files().filter(f=>f.folder===k);
+    box.innerHTML='<h2>📁 '+(k==='en'?'English':'Tamil')+' ('+list.length+')</h2>';
+    if(!list.length)box.append('No saved files yet');
+    list.forEach(f=>{
+      const row=document.createElement('div');row.className='row';
+      const btn=(label,fn,cls)=>{const b=document.createElement('button');b.textContent=label;b.className=cls||'';b.onclick=()=>fn(b);row.append(b)};
+      btn(f.name,()=>openFile(f),'open');
+      btn('Copy',()=>copyText(f.text,'Copied '+f.name));
+      btn('Download',()=>download(f.name,f.text));
+      btn('Delete',b=>{
+        if(b.textContent==='Delete'){b.textContent='Confirm delete';return}
+        write(files().filter(x=>x.id!==f.id));if(cur===f.id)reset();show();
+      });
+      box.append(row);
+    });
+    return box;
+  }));
+}
+function save(){
+  const name=$('name').value.trim()||'My note', folder=$('folder').value;
+  const n=put(cur,name,folder,pad.value);
+  if(!n){download(name,pad.value);toast('Could not save inside the app, so it was downloaded');return}
+  reset();leave();toast('Saved '+n+' in '+(folder==='ta'?'Tamil':'English'));
+}
+async function copyText(text,msg){
+  try{await navigator.clipboard.writeText(text)}
+  catch(e){
+    const t=document.createElement('textarea');t.value=text;t.readOnly=true;t.inputMode='none';
+    document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();
+    if(!ok)return toast('Copy failed. Open the file and select the text');
+  }
+  toast(msg);
+}
+function copy(){copyText(pad.value,'Copied all text')}
+
+document.querySelectorAll('.big').forEach(b=>b.onclick=()=>{if(!pad.value){cur=null;home=b.dataset.lang;store.set('meta',JSON.stringify({cur,home}))}start(b.dataset.lang)});
+$('bar').addEventListener('pointerdown',e=>e.preventDefault());
+$('lang').onclick=()=>setLang(lang==='ta'?'en':'ta');
+$('minus').onclick=()=>zoom(-4);
+$('plus').onclick=()=>zoom(4);
+$('kb').onclick=()=>{
+  const on=pad.inputMode==='none';
+  pad.inputMode=on?'text':'none';
+  $('kb').textContent='Screen keyboard: '+(on?'on':'off');
+  pad.blur();setTimeout(()=>pad.focus(),50);
+};
+$('copy').onclick=copy;
+$('clear').onclick=()=>{
+  const b=$('clear');
+  if(b.textContent==='Clear'){b.textContent='Tap again to clear';setTimeout(()=>b.textContent='Clear',2500);return}
+  pad.value='';prev=null;store.set('draft','');b.textContent='Clear';
+};
+$('done').onclick=askSave;
+$('ok').onclick=save;
+$('discard').onclick=()=>{reset();leave()};
+show();
+$('back').onclick=()=>{dlg.close();start(lang)};
+$('name').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save()}};
+dlg.addEventListener('cancel',e=>{e.preventDefault();dlg.close();pad.focus()});
+document.addEventListener('keydown',e=>{
+  if(editor.style.display!=='flex'||dlg.open)return;
+  if(e.key==='Escape'){e.preventDefault();askSave()}
+  if(e.ctrlKey&&e.code==='Space'){e.preventDefault();$('lang').click()}
+});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)askSave()});
+editor.addEventListener('wheel',e=>{if(e.shiftKey)return;e.preventDefault();if(e.deltaY)zoom(e.deltaY<0?2:-2)},{passive:false});
+let pinch=0;
+const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+pad.addEventListener('touchmove',e=>{
+  if(e.touches.length!==2)return;
+  e.preventDefault();const g=gap(e.touches);
+  if(pinch&&Math.abs(g-pinch)>12){zoom(g>pinch?2:-2);pinch=g}else if(!pinch)pinch=g;
+},{passive:false});
+pad.addEventListener('touchend',()=>pinch=0);
+</script>
+</body>
+</html>
